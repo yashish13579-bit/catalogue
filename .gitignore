@@ -3,3 +3,5 @@ output/
 __pycache__/
 .venv/
 *.py[cod]
+node_modules/
+npm-debug.log*

@@ -1,0 +1,19 @@
+{
+  "name": "manyavar-mcp",
+  "version": "1.0.0",
+  "description": "MCP tools for searching the Manyavar product catalogue API",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  }
+}

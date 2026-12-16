@@ -47,4 +47,23 @@ Example:
 The current workbook has no populated `Collection` values, so collection
 filters will return no matches until that column contains data.
 
+## Manyavar MCP server
+
+The separate Node.js MCP service is in `manyavar-mcp/`. It exposes
+`search_products` and `get_product_details` over the legacy SSE transport.
+The search tool forwards the catalogue filters and pagination options; the
+maximum page size is 8.
+
+```powershell
+Set-Location manyavar-mcp
+npm install
+npm start
+```
+
+By default, the MCP service uses `https://catalogue-1-uzn7.onrender.com` for
+the catalogue API and listens on port 3000. Set `CATALOGUE_API_BASE_URL` to use
+a different API (for example `http://127.0.0.1:8000`) and `PORT` to change the
+MCP server port. The health endpoint is `/`; the MCP SSE endpoint is `/sse`.
+Run its integration tests with `npm test`.
+
 The workbook and generated catalogue are excluded from Git; provide your own `products.xlsx` locally.
