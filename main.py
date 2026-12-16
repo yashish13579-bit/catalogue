@@ -25,18 +25,43 @@ INPUT_FILE = BASE_DIR / "products.xlsx"
 ALIASES = {
     "name": ["Product Name", "Product", "Name", "Title"],
     "sku": ["SKU ID", "SKU", "SKU Code"],
+    "product_id": ["Product ID"],
     "price": ["Price", "Selling Price"],
     "mrp": ["MRP", "Original Price"],
-    "category": ["Category", "Subcategory"],
+    "discount": ["Discount %", "Discount", "Discount Percentage"],
+    "category": ["Category"],
+    "subcategory": ["Subcategory"],
+    "department": ["Department"],
     "brand": ["Brand"],
-    "image": ["Image URL", "Image", "Product Image"],
-    "description": ["Description", "Product Description"],
     "color": ["Color", "Colour"],
     "fabric": ["Fabric", "Material"],
     "size": ["Size", "Sizes"],
-    "url": ["Product URL", "URL", "Link"],
     "availability": ["Availability", "Stock Status"],
+    "image": ["Image URL", "Image", "Product Image"],
+    "description": ["Description", "Product Description"],
+    "url": ["Product URL", "URL", "Link"],
+    "collection": ["Collection"],
 }
+
+PRODUCT_RESPONSE_FIELDS = (
+    "name",
+    "sku",
+    "product_id",
+    "price",
+    "mrp",
+    "discount",
+    "category",
+    "subcategory",
+    "department",
+    "brand",
+    "color",
+    "fabric",
+    "size",
+    "availability",
+    "image",
+    "description",
+    "url",
+)
 
 
 def load_products() -> list[dict[str, str]]:
@@ -63,6 +88,21 @@ def load_products() -> list[dict[str, str]]:
     return products
 
 
+def product_response(product: dict[str, str]) -> dict[str, str]:
+    return {field: product[field] for field in PRODUCT_RESPONSE_FIELDS}
+
+
+def _parse_price(value: str) -> Optional[float]:
+    normalized = value.replace("₹", "").replace(",", "").strip()
+    if not normalized:
+        return None
+
+    try:
+        return float(normalized)
+    except ValueError:
+        return None
+
+
 products = load_products()
 
 
@@ -78,39 +118,106 @@ def home():
 
 @app.get("/api/products")
 def get_products(
-    category: Optional[str] = None,
     search: Optional[str] = None,
-    limit: int = Query(default=50, ge=1, le=500),
+    department: Optional[str] = None,
+    category: Optional[str] = None,
+    subcategory: Optional[str] = None,
+    min_price: Optional[float] = Query(default=None, ge=0),
+    max_price: Optional[float] = Query(default=None, ge=0),
+    color: Optional[str] = None,
+    fabric: Optional[str] = None,
+    size: Optional[str] = None,
+    collection: Optional[str] = None,
+    limit: int = Query(default=8, ge=1, le=8),
     offset: int = Query(default=0, ge=0),
 ):
-    result = products
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(
+            status_code=422,
+            detail="min_price must be less than or equal to max_price",
+        )
 
-    if category:
-        normalized_category = category.casefold()
-        result = [
-            product
-            for product in result
-            if product["category"].casefold() == normalized_category
-        ]
+    search_terms = search.casefold().split() if search else []
+    result = []
 
-    if search:
-        keyword = search.casefold()
-        result = [
-            product
-            for product in result
-            if any(
-                keyword in product[field].casefold()
-                for field in ("name", "sku", "category", "brand")
+    for product in products:
+        searchable = " ".join(
+            product[field]
+            for field in (
+                "name",
+                "sku",
+                "product_id",
+                "category",
+                "subcategory",
+                "department",
+                "brand",
+                "color",
+                "fabric",
+                "size",
+                "collection",
             )
-        ]
+        ).casefold()
+        if search_terms and not all(term in searchable for term in search_terms):
+            continue
+
+        if (
+            department
+            and product["department"].casefold() != department.strip().casefold()
+        ):
+            continue
+
+        if (
+            category
+            and category.strip().casefold() not in product["category"].casefold()
+        ):
+            continue
+
+        if (
+            subcategory
+            and subcategory.strip().casefold() not in product["subcategory"].casefold()
+        ):
+            continue
+
+        if color and color.strip().casefold() not in product["color"].casefold():
+            continue
+
+        if fabric and fabric.strip().casefold() not in product["fabric"].casefold():
+            continue
+
+        if size and size.strip().casefold() not in product["size"].casefold():
+            continue
+
+        if (
+            collection
+            and collection.strip().casefold() not in product["collection"].casefold()
+        ):
+            continue
+
+        if min_price is not None or max_price is not None:
+            price = _parse_price(product["price"])
+            if price is None:
+                continue
+            if min_price is not None and price < min_price:
+                continue
+            if max_price is not None and price > max_price:
+                continue
+
+        result.append(product)
 
     total = len(result)
+    page = [
+        product_response(product)
+        for product in result[offset : offset + limit]
+    ]
+    has_more = offset + len(page) < total
     return {
         "status": "success",
         "total": total,
         "limit": limit,
         "offset": offset,
-        "data": result[offset : offset + limit],
+        "has_more": has_more,
+        "next_offset": offset + limit if has_more else None,
+        "data": page,
     }
 
 
@@ -119,7 +226,7 @@ def get_product_by_sku(sku: str):
     normalized_sku = sku.casefold()
     for product in products:
         if product["sku"].casefold() == normalized_sku:
-            return {"status": "success", "data": product}
+            return {"status": "success", "data": product_response(product)}
 
     raise HTTPException(status_code=404, detail="Product not found")
 
@@ -136,7 +243,7 @@ def get_categories():
 def get_category_products(category: str):
     normalized_category = category.casefold()
     result = [
-        product
+        product_response(product)
         for product in products
         if product["category"].casefold() == normalized_category
     ]
